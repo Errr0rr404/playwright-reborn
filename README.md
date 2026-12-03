@@ -92,6 +92,7 @@ Pass any of these next to the reporter. Omitted settings use the default.
 | `environment` | `TEST_ENV` when set | For example `qa`. |
 | `state` | `TEST_STATE` when set | A region or tenant, when the suite has one. |
 | `defects` | empty | One defect id, or a list. Playwright `metadata.defects` and `metadata.jira` are added too. |
+| `traceViewer` | `false` | `false`, `'local'`, `'hosted'`, or `{ mode, baseUrl? }`. Adds an Open trace link next to each trace download. See [Viewing traces](#viewing-traces). `false` leaves the report exactly as it was. |
 
 The overview also shows base URL, git branch, commit, projects, workers, shard, and the Playwright version when those values are present. Set them with the options above or with `metadata` in `playwright.config.ts`. `metadata.baseURL` wins over the project `baseURL`. Branch and commit are read from `GITHUB_REF_NAME`, `GIT_BRANCH`, `BRANCH_NAME`, `GITHUB_SHA`, `GIT_COMMIT`, and `COMMIT_SHA`.
 
@@ -145,6 +146,30 @@ The page fixture keeps each screenshot on the test that is running, including wh
 
 Files larger than 25MB are listed and not copied.
 
+## Viewing traces
+
+Playwright traces are listed on the Files page as download links. Set `traceViewer` to open them in Playwright's Trace Viewer from the report too:
+
+```ts
+reporter: [['playwright-reborn', { traceViewer: 'local' }]],
+use: { trace: 'retain-on-failure' },
+```
+
+`'local'` copies the Trace Viewer from the `playwright-core` your project already has installed into `<outputFolder>/trace-viewer/` when the report is written (about 1.6MB per run). Nothing is bundled with this package. If `playwright-core` or its viewer cannot be found, the run prints one warning and the traces stay as download links; the run itself does not fail.
+
+The Trace Viewer needs a web server, because browsers do not run its service worker from `file://`. Serve the report folder with:
+
+```bash
+npx playwright-reborn serve reborn-report
+npx playwright-reborn serve reborn-report --port 9330 --no-open
+```
+
+`serve` listens on `127.0.0.1` only, on port 9330 or a free port when that one is busy, and opens the report in your browser. It serves only files inside the report folder: paths that leave it (`..`, encoded dots, backslashes, symbolic links) get 404, and it answers only to `127.0.0.1` and `localhost`. Press Ctrl+C to stop it. Opened straight from disk, an Open trace link says "Run npx playwright-reborn serve to view traces" and shows the command for that folder.
+
+`'hosted'` links to https://trace.playwright.dev instead and copies nothing. **The trace then leaves your machine**: the viewer page downloads the trace file from wherever the report is served, and that file holds screenshots, network traffic, page source, and anything typed into the page, including credentials. Use it only for reports served over http(s) whose traces you are allowed to share with that page, and not for reports opened from disk. To use your own deployment of the viewer, pass `{ mode: 'hosted', baseUrl: 'https://trace.example.com/' }`.
+
+Links are relative, so earlier runs under `history/` keep their own `trace-viewer/` copy and their links keep working. With `inline: true` the report stays one HTML file; the viewer and traces sit in the folder beside it.
+
 ## Jenkins
 
 Publish the report folder. The HTML Publisher index is `index.html`. The JUnit file stays separate for the JUnit plugin.
@@ -160,6 +185,8 @@ publishHTML([
 `inline: true` is the default, so that HTML file opens from a Jenkins artifact or from disk without a CDN and without `assets/report.css`. Keep the report folder together if the Files page should still download traces and video. Those links are relative paths inside the folder.
 
 When `CI` is set, automatic opening defaults to `never`. An explicit `open` option still wins.
+
+Jenkins serves published HTML under a strict Content Security Policy that blocks the Trace Viewer's scripts and service worker. With `traceViewer: 'local'`, archive the whole report folder and run `npx playwright-reborn serve <folder>` on your machine after downloading it, or serve the folder from a web server you control. `'hosted'` needs the trace files reachable by the browser over http(s) and, for a different origin, CORS headers that allow `https://trace.playwright.dev`.
 
 ## Development and verification
 

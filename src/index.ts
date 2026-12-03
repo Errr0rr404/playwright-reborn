@@ -128,6 +128,10 @@ class RebornReporter implements Reporter {
       inline: this.parsed.inline,
       reportFileName: this.parsed.reportFileName,
       history: this.parsed.history,
+      ...(this.parsed.traceViewer ? {
+        traceViewer: this.parsed.traceViewer,
+        searchPaths: [this.outputBase(), process.cwd(), __dirname],
+      } : {}),
     });
     process.stdout.write(`\nReborn report: ${indexPath}\n`);
     const failed = status !== 'passed';
@@ -138,4 +142,4 @@ class RebornReporter implements Reporter {
 }
 
 export default RebornReporter;
-export type { RebornOptions, RebornOpen } from './options';
+export type { RebornOptions, RebornOpen, RebornTraceViewer, TraceViewerMode } from './options';

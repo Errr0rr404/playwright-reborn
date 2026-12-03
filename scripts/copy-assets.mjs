@@ -8,6 +8,7 @@ await rm(fonts, { recursive: true, force: true });
 await mkdir(fonts, { recursive: true });
 await cp(path.join(root, 'ui', 'report.css'), path.join(root, 'dist', 'ui', 'report.css'));
 await cp(path.join(root, 'ui', 'report.js'), path.join(root, 'dist', 'ui', 'report.js'));
+await cp(path.join(root, 'ui', 'trace.js'), path.join(root, 'dist', 'ui', 'trace.js'));
 
 const files = [
   ['node_modules/@fontsource/geist/files/geist-latin-400-normal.woff2', 'geist-latin-400-normal.woff2'],

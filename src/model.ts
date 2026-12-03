@@ -136,6 +136,8 @@ export type Report = {
   warnings: string[];
   errors: ReportError[];
   tests: ReportTest[];
+  // Present only when the traceViewer option is on and the viewer is usable.
+  traceViewer?: { mode: 'local' } | { mode: 'hosted'; viewer: string };
 };
 
 export type PendingFile = {
