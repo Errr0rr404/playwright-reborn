@@ -380,6 +380,22 @@ export async function runUiChecks(reportHtml) {
     }
     }
   });
+  await check('Every hash route works when the report is opened straight at it', async () => {
+    const data = clone();
+    const withFile = data.tests.find(test => (test.attempts || []).length);
+    withFile.attempts[0].attachments = (withFile.attempts[0].attachments || []).concat({ name: 'notes', path: 'assets/attachments/notes.md', kind: 'file', contentType: 'text/markdown' });
+    const id = withFile.id;
+    const routes = [['', 'overview'], ['overview', 'overview'], ['tests', 'tests'], ['screenshots', 'screenshots'], ['logs', 'logs'], ['files', 'files'],
+      ['tests/' + encodeURIComponent(id), 'tests'], [encodeURIComponent(id), 'tests'], ['nonsense', 'overview'], ['tests/%broken', 'overview']];
+    for (const [hash, tab] of routes) {
+      await load(data, 1280, hash);
+      assert(win.__errors.length === 0, `#${hash} threw: ${win.__errors.join(', ')}`);
+      assert(query(`[data-tab="${tab}"]`).getAttribute('aria-selected') === 'true', `#${hash} did not open ${tab}`);
+      assert(!query(`#panel-${tab}`).hidden, `#${hash} left the ${tab} page hidden`);
+    }
+    await load(data, 1280, 'files');
+    assert([...doc.querySelectorAll('#panel-files .file-kind')].some(node => node.textContent === 'Markdown'), 'Files page did not label the Markdown attachment');
+  });
   await check('Brand name and caption stay on one line in the sidebar', async () => {
     for (const [name, caption] of [['Monarch EVV', 'Test reports'], ['Monarch Electronic Visit Verification', 'Nightly regression for every state']]) {
       const data = clone(); data.brandName = name; data.brandCaption = caption; data.dashboardTitle = 'EVV regression';
