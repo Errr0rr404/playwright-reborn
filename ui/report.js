@@ -217,7 +217,7 @@
   }
 
   function initialFailure() {
-    var problem = data.tests.find(function (test) { return isProblem(test) && test.status !== 'flaky'; }) || data.tests.find(isProblem);
+    var problem = data.tests.find(function (test) { return isProblem(test) && problemRank(test) === 0; }) || data.tests.find(isProblem);
     return problem ? problem.id : (data.tests[0] && data.tests[0].id) || null;
   }
 
@@ -304,14 +304,14 @@
     var executed = countedTests().length;
     var percent = executed ? Math.round(passed / executed * 100) : 0;
     var problems = data.tests.filter(isProblem).sort(function (a, b) {
-      return Number(a.status === 'flaky') - Number(b.status === 'flaky');
+      return problemRank(a) - problemRank(b);
     });
     var fileCount = uniqueValues(function (test) { return [test.file]; }).length;
     var metrics = [
       ['tests', 'Total tests', String(total), 'Across ' + fileCount + (fileCount === 1 ? ' test file' : ' test files'), ''],
       ['check', 'Passed', String(passed), 'Without needing a retry', executed && passed === executed ? 'positive' : ''],
       ['clock', 'Run duration', formatDuration(data.duration || 0), 'Total time, including retries', ''],
-      ['alert', 'Needs attention', String(problems.length), problems.length ? 'Failed or did not pass first time' : 'No test issues', problems.length ? 'warning' : 'positive'],
+      ['alert', 'Needs attention', String(problems.length), problems.length ? 'Failed, flaky or skipped' : 'No test issues', problems.length ? 'warning' : 'positive'],
     ];
     fill(document.getElementById('metrics'), metrics.map(function (metric) {
       var node = el('div', { class: 'metric ' + metric[4] }, [
@@ -344,9 +344,9 @@
         el('span', { class: 'attention-time' }, [formatDuration(test.duration)]),
       ]);
     });
-    if (!attention.length) {
+    if (!attention.length || !executed) {
       var message = !executed ? 'No tests ran. Check the suite configuration and any run errors.' : data.status !== 'passed' ? 'The run did not finish successfully. Check the run errors above.' : 'No tests need attention.';
-      attention.push(el('p', { class: 'empty' }, [message]));
+      attention.unshift(el('p', { class: 'empty' }, [message]));
     }
     if (problems.length > 5) attention.push(el('p', { class: 'card-note' }, ['Showing 5 of ' + problems.length + ' tests. View all tests to explore the rest.']));
     fill(document.getElementById('attention-list'), attention);
@@ -1618,7 +1618,11 @@
   }
 
   function isProblem(test) {
-    return test.status === 'failed' || test.status === 'timedOut' || test.status === 'interrupted' || test.status === 'flaky';
+    return test.status === 'failed' || test.status === 'timedOut' || test.status === 'interrupted' || test.status === 'flaky' || test.status === 'skipped';
+  }
+
+  function problemRank(test) {
+    return test.status === 'skipped' ? 2 : test.status === 'flaky' ? 1 : 0;
   }
 
   function statusLabel(test) {

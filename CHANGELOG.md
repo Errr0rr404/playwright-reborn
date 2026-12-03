@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- The Overview's Needs attention count now includes skipped tests along with failed, timed out, interrupted and flaky ones. The card lists them in that order (failed first, skipped last), the metric says "Failed, flaky or skipped", and the Problems group at the top of the Tests list holds the same set.
+- A run where nothing ran still says "No tests ran" at the top of the card, above the skipped tests.
+
 ## 0.4.1
 
 - The duration chart's ranges follow the run. A suite of quick tests used to put every test under 1 minute; now the ranges are picked from round values (50ms up to 5 minutes) so the slowest test lands in the last one. Runs with a test of 5 minutes or more keep the 1, 3 and 5 minute ranges.

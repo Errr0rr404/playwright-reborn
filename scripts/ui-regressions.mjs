@@ -62,12 +62,18 @@ export async function runUiChecks(reportHtml) {
   await check('Dashboard metrics and attention links reflect the run', async () => {
     assert(query('.word').textContent === 'Run overview', 'Overview heading is missing');
     const metrics = [...doc.querySelectorAll('.metric-value')].map(node => node.textContent);
-    const problems = base.tests.filter(test => ['failed', 'timedOut', 'interrupted', 'flaky'].includes(test.status));
+    const problems = base.tests.filter(test => ['failed', 'timedOut', 'interrupted', 'flaky', 'skipped'].includes(test.status));
     assert(metrics[0] === String(base.tests.length), 'Total tests is incorrect');
     assert(metrics[1] === String(base.counts.passed), 'Passed count is incorrect');
     const executed = base.tests.filter(test => test.status !== 'skipped').length;
     assert(query('#pass-percent').textContent === Math.round(base.counts.passed / executed * 100) + '%', 'Skipped tests lowered the pass rate');
     assert(metrics[3] === String(problems.length), 'Attention count is incorrect');
+    assert(base.tests.some(test => test.status === 'skipped'), 'Fixture has no skipped test to check');
+    assert(query('.metric-note').parentNode && [...doc.querySelectorAll('.metric')][3].textContent.includes('Failed, flaky or skipped'), 'Attention note does not name skipped tests');
+    const listed = [...doc.querySelectorAll('#attention-list .attention-row')].map(row => row.dataset.id);
+    const expected = problems.length > 5 ? 5 : problems.length;
+    assert(listed.length === expected, 'Attention list size is incorrect');
+    if (problems.length <= 5) assert(base.tests.filter(test => test.status === 'skipped').every(test => listed.includes(test.id)), 'Skipped tests are missing from the attention list');
     const opener = query('.attention-row'); assert(opener, 'Attention links are missing');
     const selected = base.tests.find(test => test.id === opener.dataset.id);
     opener.click();
@@ -75,6 +81,27 @@ export async function runUiChecks(reportHtml) {
     assert(query('.subtab[aria-pressed="true"]').dataset.pane === 'error', 'Attention link did not open the error');
     assert(doc.activeElement.id === 'detail-title', 'Attention link did not focus the selected test');
     click('[data-tab="overview"]');
+  });
+  await check('Needs attention counts skipped tests along with failed and flaky ones', async () => {
+    const data = clone();
+    const pick = status => data.tests.find(test => test.status === status);
+    const keep = ['passed', 'failed', 'flaky', 'skipped'].map(pick);
+    assert(keep.every(Boolean), 'Fixture needs a passed, failed, flaky and skipped test');
+    data.tests = keep;
+    data.counts = { total: 4, passed: 1, failed: 1, flaky: 1, skipped: 1, timedOut: 0, interrupted: 0 };
+    await load(data);
+    const metrics = [...doc.querySelectorAll('.metric-value')].map(node => node.textContent);
+    assert(metrics[3] === '3', 'Needs attention should be failed + flaky + skipped');
+    const rows = [...doc.querySelectorAll('#attention-list .attention-row')];
+    assert(rows.map(row => row.dataset.id).join() === [keep[1], keep[2], keep[3]].map(test => test.id).join(), 'Attention list should show failed, then flaky, then skipped');
+    assert(rows[2].querySelector('.attention-status').textContent === 'Skipped', 'Skipped row is not labelled');
+    click('[data-go-tests]');
+    const group = [...doc.querySelectorAll('#tests .row')];
+    assert(group.length === 4, 'Test list should show every test');
+    const listed = group.slice(0, 3).map(row => row.dataset.id).sort().join();
+    assert(listed === [keep[1], keep[2], keep[3]].map(test => test.id).sort().join(), 'Problems group should hold the same three tests');
+    click('[data-tab="overview"]');
+    await load();
   });
   await check('Sidebar stays visible and vertical navigation works', async () => {
     const rail = query('.rail');
