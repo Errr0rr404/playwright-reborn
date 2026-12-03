@@ -17,6 +17,11 @@
   var TABS = ['overview', 'tests', 'screenshots'];
   if (data.showLogs !== false) TABS.push('logs');
   if (data.showFiles !== false) TABS.push('files');
+  // Declared before the first paint: a report opened straight at #files labels its rows during start-up.
+  var FILE_TYPES = {
+    'application/json': 'JSON', 'text/plain': 'Text', 'text/html': 'HTML', 'text/csv': 'CSV', 'text/markdown': 'Markdown',
+    'application/pdf': 'PDF', 'application/zip': 'ZIP', 'application/xml': 'XML', 'text/xml': 'XML',
+  };
   var testIndex = new Map(data.tests.map(function (test) { return [test.id, test]; }));
   var route = readRoute();
   var state = {
@@ -1176,11 +1181,6 @@
     if (test.status === 'failed' || test.status === 'timedOut' || test.status === 'interrupted') return 0;
     return test.status === 'flaky' ? 1 : 2;
   }
-
-  var FILE_TYPES = {
-    'application/json': 'JSON', 'text/plain': 'Text', 'text/html': 'HTML', 'text/csv': 'CSV', 'text/markdown': 'Markdown',
-    'application/pdf': 'PDF', 'application/zip': 'ZIP', 'application/xml': 'XML', 'text/xml': 'XML',
-  };
 
   // Names what a non-image attachment is, so a row never just says "File".
   function fileLabel(file) {

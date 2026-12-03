@@ -4,7 +4,8 @@
 
 - New `traceViewer` option, `false` by default. `'local'` copies Playwright's Trace Viewer from the installed `playwright-core` into `trace-viewer/` beside the report and adds an Open trace link next to each trace on the Files page. Nothing is bundled; if the viewer is missing the run warns once and keeps download links. `'hosted'` links to trace.playwright.dev (the trace leaves your machine; see the README). `{ mode, baseUrl }` points at your own hosted viewer.
 - New `npx playwright-reborn serve [reportFolder] [--port N] [--no-open]` command. It serves a report folder on 127.0.0.1 only, refuses paths outside the folder, takes a free port when the one asked for is busy, and stops on Ctrl+C. Opened from disk, an Open trace link tells you to run it.
-- With `traceViewer` left off, reports are byte-for-byte the same as 0.4.2.
+- With `traceViewer` left off, reports are the same as 0.4.2 apart from the fix below.
+- Fixed: a report opened directly at `#files` (a bookmarked or shared link, or a fresh load) threw "Cannot read properties of undefined (reading 'text/markdown')" and stayed blank. This has been broken since 0.4.2; every hash route now works on a fresh load, and the browser checks open each one directly.
 
 ## 0.4.2
 
