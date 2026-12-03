@@ -2,6 +2,13 @@ import type { Accent, ChartStyle, OverviewMode, ShotMode, StepDetail } from './m
 
 export type RebornOpen = 'always' | 'never' | 'on-failure';
 
+export type TraceViewerMode = 'local' | 'hosted';
+
+export type RebornTraceViewer = false | TraceViewerMode | { mode: TraceViewerMode; baseUrl?: string };
+
+// What the report page needs to build "Open trace" links.
+export type TraceViewerConfig = { mode: 'local' } | { mode: 'hosted'; viewer: string };
+
 export type RebornOptions = {
   outputFolder?: string;
   reportFileName?: string;
@@ -31,6 +38,7 @@ export type RebornOptions = {
   commitShort?: boolean;
   chartStyle?: ChartStyle;
   ignoreTags?: string | false;
+  traceViewer?: RebornTraceViewer;
 };
 
 export type ParsedOptions = {
@@ -63,6 +71,8 @@ export type ParsedOptions = {
   commitShort: boolean;
   chartStyle: ChartStyle;
   ignoreTags: string;
+  // Set only when the option is on, so a default report stays unchanged.
+  traceViewer?: TraceViewerConfig;
 };
 
 const OPENS = new Set<RebornOpen>(['always', 'never', 'on-failure']);
@@ -119,6 +129,7 @@ export function parseOptions(options: RebornOptions = {}): ParsedOptions {
   if (typeof reportFileName !== 'string' || !/^[A-Za-z0-9._-]+\.html$/.test(reportFileName)) {
     throw new Error('Reborn reportFileName must be a single .html file name.');
   }
+  const traceViewer = traceViewerOf(options.traceViewer);
   return {
     outputFolder,
     outputExplicit,
@@ -149,7 +160,48 @@ export function parseOptions(options: RebornOptions = {}): ParsedOptions {
     commitShort,
     chartStyle,
     ignoreTags: ignorePattern(options.ignoreTags),
+    ...(traceViewer ? { traceViewer } : {}),
   };
+}
+
+export const HOSTED_TRACE_VIEWER = 'https://trace.playwright.dev/';
+
+const TRACE_VIEWER_ERROR = 'Reborn traceViewer must be false, "local", "hosted", or { mode: "local" | "hosted", baseUrl?: string }.';
+
+export function traceViewerOf(value: RebornTraceViewer | undefined): TraceViewerConfig | undefined {
+  if (value === undefined || value === false) return undefined;
+  let mode: unknown = value;
+  let baseUrl: unknown;
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const keys = Object.keys(value);
+    if (keys.some((key) => key !== 'mode' && key !== 'baseUrl')) throw new Error(TRACE_VIEWER_ERROR);
+    mode = value.mode;
+    baseUrl = value.baseUrl;
+  }
+  if (mode === 'local') {
+    if (baseUrl !== undefined) {
+      throw new Error('Reborn traceViewer baseUrl is only for mode "hosted". Local mode serves the viewer from the report folder.');
+    }
+    return { mode: 'local' };
+  }
+  if (mode !== 'hosted') throw new Error(TRACE_VIEWER_ERROR);
+  if (baseUrl === undefined) return { mode: 'hosted', viewer: HOSTED_TRACE_VIEWER };
+  return { mode: 'hosted', viewer: viewerUrl(baseUrl) };
+}
+
+function viewerUrl(value: unknown): string {
+  const message = 'Reborn traceViewer baseUrl must be an http or https address of a Trace Viewer, without a query or #.';
+  if (typeof value !== 'string' || !value.trim()) throw new Error(message);
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new Error(message);
+  }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.search || url.hash || url.username || url.password) {
+    throw new Error(message);
+  }
+  return url.href;
 }
 
 // A caption line: an empty string hides it.

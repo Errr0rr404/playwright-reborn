@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- New `traceViewer` option, `false` by default. `'local'` copies Playwright's Trace Viewer from the installed `playwright-core` into `trace-viewer/` beside the report and adds an Open trace link next to each trace on the Files page. Nothing is bundled; if the viewer is missing the run warns once and keeps download links. `'hosted'` links to trace.playwright.dev (the trace leaves your machine; see the README). `{ mode, baseUrl }` points at your own hosted viewer.
+- New `npx playwright-reborn serve [reportFolder] [--port N] [--no-open]` command. It serves a report folder on 127.0.0.1 only, refuses paths outside the folder, takes a free port when the one asked for is busy, and stops on Ctrl+C. Opened from disk, an Open trace link tells you to run it.
+- With `traceViewer` left off, reports are byte-for-byte the same as 0.4.2.
+
 ## 0.4.2
 
 - The Overview's Needs attention count now includes skipped tests along with failed, timed out, interrupted and flaky ones. The card lists them in that order (failed first, skipped last), the metric says "Failed, flaky or skipped", and the Problems group at the top of the Tests list holds the same set.

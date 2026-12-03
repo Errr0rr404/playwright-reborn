@@ -4,6 +4,17 @@ import { baseType, embedJson } from './format';
 import type { PendingFile, Report, ReportAttachment } from './model';
 import { archivePrevious, nextHistory, readPrevious } from './history';
 import { prepareOutput } from './paths';
+import type { TraceViewerConfig } from './options';
+import { copyTraceViewer, warnTraceViewerOnce } from './trace';
+
+export type WriteOutput = {
+  inline: boolean;
+  reportFileName: string;
+  history?: number;
+  traceViewer?: TraceViewerConfig;
+  // Where to look for playwright-core when traceViewer is "local".
+  searchPaths?: string[];
+};
 
 export function embedFontUrls(css: string, dataUri: (file: string) => string): string {
   return css.replace(/url\("fonts\/([^"]+)"\)/g, (_match, file: string) => `url("${dataUri(file)}")`);
@@ -27,13 +38,20 @@ export function pageTitle(report: Pick<Report, 'brandName' | 'company'>): string
   return [...new Set(names)].join(' · ') || 'Report';
 }
 
-export function renderHtml(json: string, assets?: { css: string; js: string }, title = 'Report'): string {
+// `traceJs` is the trace viewer add-on. It is left out entirely when the
+// option is off, so those reports stay byte for byte what they were.
+export function renderHtml(json: string, assets?: { css: string; js: string; traceJs?: string }, title = 'Report', traceScript = false): string {
   const style = assets
     ? `<style>${escapeStyle(assets.css)}</style>`
     : '<link rel="stylesheet" href="assets/report.css">';
-  const script = assets
+  let script = assets
     ? `<script>${escapeScript(assets.js)}</script>`
     : '<script src="assets/report.js"></script>';
+  if (traceScript) {
+    script += assets && assets.traceJs !== undefined
+      ? `\n<script>${escapeScript(assets.traceJs)}</script>`
+      : '\n<script src="assets/trace.js"></script>';
+  }
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -111,10 +129,38 @@ function isImage(file: PendingFile): boolean {
   return (file.contentType || '').toLowerCase().startsWith('image/');
 }
 
-async function inlineDocument(uiDir: string): Promise<{ css: string; js: string }> {
+async function inlineDocument(uiDir: string, withTrace: boolean): Promise<{ css: string; js: string; traceJs?: string }> {
   const css = await fs.readFile(path.join(uiDir, 'report.css'), 'utf8');
   const js = await fs.readFile(path.join(uiDir, 'report.js'), 'utf8');
-  return { css: await replaceFontFiles(css, path.join(uiDir, 'fonts')), js };
+  const document: { css: string; js: string; traceJs?: string } = { css: await replaceFontFiles(css, path.join(uiDir, 'fonts')), js };
+  if (withTrace) document.traceJs = await fs.readFile(path.join(uiDir, 'trace.js'), 'utf8');
+  return document;
+}
+
+// Turns the option into what the page gets, or nothing when the viewer cannot
+// be used. A missing viewer never fails the run: traces stay downloads.
+async function prepareTraceViewer(outputDir: string, report: Report, uiDir: string, output: WriteOutput): Promise<boolean> {
+  const config = output.traceViewer;
+  if (!config) return false;
+  try {
+    await fs.access(path.join(uiDir, 'trace.js'));
+    if (config.mode === 'local') {
+      const problem = await copyTraceViewer(outputDir, output.searchPaths || [process.cwd()]);
+      if (problem) {
+        warnTraceViewerOnce(problem);
+        report.warnings.push(problem);
+        return false;
+      }
+    }
+    if (!output.inline) await fs.copyFile(path.join(uiDir, 'trace.js'), path.join(outputDir, 'assets', 'trace.js'));
+  } catch (error) {
+    const problem = `Could not add the trace viewer (${error instanceof Error ? error.message : String(error)}). Traces stay as download links.`;
+    warnTraceViewerOnce(problem);
+    report.warnings.push(problem);
+    return false;
+  }
+  report.traceViewer = config.mode === 'local' ? { mode: 'local' } : { mode: 'hosted', viewer: config.viewer };
+  return true;
 }
 
 async function replaceFontFiles(css: string, fontDir: string): Promise<string> {
@@ -133,7 +179,7 @@ async function writeReportContents(
   report: Report,
   files: PendingFile[],
   uiDir: string,
-  output: { inline: boolean; reportFileName: string } = { inline: true, reportFileName: 'index.html' },
+  output: WriteOutput = { inline: true, reportFileName: 'index.html' },
 ): Promise<string> {
   const stylesheet = path.join(uiDir, 'report.css');
   const script = path.join(uiDir, 'report.js');
@@ -187,14 +233,15 @@ async function writeReportContents(
     }
   }
 
+  const withTrace = await prepareTraceViewer(outputDir, report, uiDir, output);
   const indexPath = path.join(outputDir, output.reportFileName);
   const json = embedJson(report);
   if (!output.inline) {
-    await fs.writeFile(indexPath, renderHtml(json, undefined, pageTitle(report)), 'utf8');
+    await fs.writeFile(indexPath, renderHtml(json, undefined, pageTitle(report), withTrace), 'utf8');
     return indexPath;
   }
-  const documentAssets = await inlineDocument(uiDir);
-  await fs.writeFile(indexPath, renderHtml(json, documentAssets, pageTitle(report)), 'utf8');
+  const documentAssets = await inlineDocument(uiDir, withTrace);
+  await fs.writeFile(indexPath, renderHtml(json, documentAssets, pageTitle(report), withTrace), 'utf8');
   return indexPath;
 }
 
@@ -203,7 +250,7 @@ export async function writeReport(
   report: Report,
   files: PendingFile[],
   uiDir: string,
-  output: { inline: boolean; reportFileName: string; history?: number } = { inline: true, reportFileName: 'index.html' },
+  output: WriteOutput = { inline: true, reportFileName: 'index.html' },
 ): Promise<string> {
   if (!/^[A-Za-z0-9._-]+\.html$/.test(output.reportFileName)) {
     throw new Error('Reborn reportFileName must be a single .html file name.');

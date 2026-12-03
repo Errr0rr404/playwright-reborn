@@ -1,9 +1,12 @@
 {
   "name": "playwright-reborn",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "A Playwright reporter that writes one self-contained HTML report when the run finishes.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "playwright-reborn": "./dist/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -33,7 +36,7 @@
     "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
     "prepare": "npm run build",
     "prepublishOnly": "npm test",
-    "test": "npm run build && node --test dist/format.test.js dist/status.test.js dist/options.test.js dist/paths.test.js dist/serialize.test.js dist/info.test.js dist/context.test.js dist/render.test.js dist/fixture.test.js",
+    "test": "npm run build && node --test dist/format.test.js dist/status.test.js dist/options.test.js dist/paths.test.js dist/serialize.test.js dist/info.test.js dist/context.test.js dist/render.test.js dist/fixture.test.js dist/trace.test.js dist/serve.test.js",
     "demo": "npm run build && playwright test",
     "verify": "npm run build && node scripts/verify-demo.mjs",
     "verify:browser": "node scripts/verify-browser.mjs"
