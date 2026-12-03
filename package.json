@@ -1,11 +1,11 @@
 {
   "name": "playwright-reborn",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "A Playwright reporter that writes one self-contained HTML report when the run finishes.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "playwright-reborn": "./dist/cli.js"
+    "playwright-reborn": "dist/cli.js"
   },
   "exports": {
     ".": {

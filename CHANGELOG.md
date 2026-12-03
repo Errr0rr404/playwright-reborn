@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Fixed: the `playwright-reborn` command was missing from the 0.5.0 package, so `npx playwright-reborn serve` could not start. npm 11 drops a `bin` path written as `./dist/cli.js` when it publishes; the path is now `dist/cli.js`.
+
 ## 0.5.0
 
 - New `traceViewer` option, `false` by default. `'local'` copies Playwright's Trace Viewer from the installed `playwright-core` into `trace-viewer/` beside the report and adds an Open trace link next to each trace on the Files page. Nothing is bundled; if the viewer is missing the run warns once and keeps download links. `'hosted'` links to trace.playwright.dev (the trace leaves your machine; see the README). `{ mode, baseUrl }` points at your own hosted viewer.
