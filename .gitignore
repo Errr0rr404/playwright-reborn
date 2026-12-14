@@ -43,3 +43,4 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 .playwright-mcp/
+tests/examples/**/reborn-report/

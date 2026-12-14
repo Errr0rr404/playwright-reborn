@@ -160,11 +160,17 @@ function simplifyError(error: TestError, rootDir: string): ReportError {
 // Playwright records these around the steps a person would follow.
 const PLAYWRIGHT_STEP = new Set(['pw:api', 'fixture', 'expect', 'test.attach']);
 
-function mapSteps(steps: SourceStep[] | undefined, rootDir: string, depth: number, detail: StepDetail): Step[] {
+function mapSteps(
+  steps: SourceStep[] | undefined,
+  rootDir: string,
+  depth: number,
+  detail: StepDetail,
+  links?: Map<SourceStep, Step>,
+): Step[] {
   if (!steps || depth > 12) return [];
   const mapped: Step[] = [];
   for (const step of steps) {
-    const kids = mapSteps(step.steps, rootDir, depth + 1, detail);
+    const kids = mapSteps(step.steps, rootDir, depth + 1, detail, links);
     const hide = detail === 'user' && PLAYWRIGHT_STEP.has(step.category);
     const quietHook = detail === 'user' && step.category === 'hook' && !step.error;
     if (hide || quietHook) {
@@ -184,9 +190,85 @@ function mapSteps(steps: SourceStep[] | undefined, rootDir: string, depth: numbe
       const message = errorMessage(step.error);
       if (message) next.error = message;
     }
+    links?.set(step, next);
     mapped.push(next);
   }
   return mapped;
+}
+
+function attachmentKey(attachment: SourceAttachment): string {
+  const source = attachment.path || (attachment.body ? createHash('sha256').update(attachment.body).digest('hex') : 'empty');
+  return `${attachment.name}:${attachment.contentType}:${source}`;
+}
+
+// Where each attachment sits in the step tree: the nearest test.step around
+// it. A step's own attachments (step.attach) and those of its "Attach" child
+// (testInfo.attach inside the step) both belong to it.
+function attachmentOwners(steps: SourceStep[] | undefined): Map<string, SourceStep[]> {
+  const owners = new Map<string, SourceStep[]>();
+  const visit = (list: SourceStep[] | undefined, owner: SourceStep | undefined, depth: number) => {
+    if (!list || depth > 12) return;
+    for (const step of list) {
+      const own = step.category === 'test.step' ? step : owner;
+      if (own) {
+        for (const attachment of step.attachments || []) {
+          const key = attachmentKey(attachment);
+          const found = owners.get(key) || [];
+          found.push(own);
+          owners.set(key, found);
+        }
+      }
+      visit(step.steps, own, depth + 1);
+    }
+  };
+  visit(steps, undefined, 0);
+  return owners;
+}
+
+function userSteps(steps: SourceStep[] | undefined, depth = 0, found: SourceStep[] = []): SourceStep[] {
+  if (!steps || depth > 12) return found;
+  for (const step of steps) {
+    if (step.category === 'test.step') found.push(step);
+    userSteps(step.steps, depth + 1, found);
+  }
+  return found;
+}
+
+// Ties step screenshots to the step rows they were taken in. The step tree
+// says it exactly; without it (Playwright before step attachments), the nth
+// screenshot of a title goes to the nth step with that title, in the order the
+// fixture started them.
+function bindStepShots(
+  result: SourceResult,
+  sources: SourceAttachment[],
+  attachments: ReportAttachment[],
+  links: Map<SourceStep, Step>,
+): void {
+  const owners = attachmentOwners(result.steps);
+  const used = new Set<SourceStep>();
+  let nextId = 0;
+  const bind = (attachment: ReportAttachment, step: SourceStep): boolean => {
+    const row = links.get(step);
+    if (!row) return false;
+    if (!row.id) row.id = String(nextId++);
+    attachment.stepId = row.id;
+    used.add(step);
+    return true;
+  };
+  const unbound: { attachment: ReportAttachment; index: number; order: number }[] = [];
+  attachments.forEach((attachment, order) => {
+    if (attachment.role !== 'step') return;
+    const owner = owners.get(attachmentKey(sources[order]))?.shift();
+    if (owner && bind(attachment, owner)) return;
+    unbound.push({ attachment, index: parseShotName(sources[order].name || '').stepIndex ?? Number.MAX_SAFE_INTEGER, order });
+  });
+  if (!unbound.length) return;
+  const candidates = userSteps(result.steps);
+  unbound.sort((a, b) => a.index - b.index || a.order - b.order);
+  for (const item of unbound) {
+    const step = candidates.find((candidate) => !used.has(candidate) && candidate.title === item.attachment.stepTitle);
+    if (step) bind(item.attachment, step);
+  }
 }
 
 function collectAttachments(result: SourceResult): SourceAttachment[] {
@@ -194,8 +276,7 @@ function collectAttachments(result: SourceResult): SourceAttachment[] {
   const seen = new Set<string>();
   const visit = (attachments: SourceAttachment[] | undefined, primary = false) => {
     for (const attachment of attachments || []) {
-      const source = attachment.path || (attachment.body ? createHash('sha256').update(attachment.body).digest('hex') : 'empty');
-      const key = `${attachment.name}:${attachment.contentType}:${source}`;
+      const key = attachmentKey(attachment);
       // The reporter can receive cloned buffers on both the result and the
       // step. Preserve deliberate repeats in the result, but omit step copies.
       if (!primary && seen.has(key)) continue;
@@ -249,7 +330,8 @@ export function buildReport(input: BuildInput): { report: Report; files: Pending
       if (result.status === 'passed' && test.expectedStatus === 'failed') {
         errors.push({ message: 'Expected to fail, but passed.' });
       }
-      const attachments: ReportAttachment[] = collectAttachments(result).map((attachment) => {
+      const sources = collectAttachments(result);
+      const attachments: ReportAttachment[] = sources.map((attachment) => {
         const parsed = parseShotName(attachment.name || 'file');
         const ext = extensionFor(attachment.contentType, attachment.path);
         const targetName = safeFileName(parsed.name, fileIndex, ext);
@@ -272,6 +354,9 @@ export function buildReport(input: BuildInput): { report: Report; files: Pending
         if (parsed.stepTitle) reportAttachment.stepTitle = parsed.stepTitle;
         return reportAttachment;
       });
+      const links = new Map<SourceStep, Step>();
+      const steps = mapSteps(result.steps, input.rootDir, 0, input.stepDetail || 'user', links);
+      bindStepShots(result, sources, attachments, links);
       const stdout = joinChunks(result.stdout);
       const stderr = joinChunks(result.stderr);
       const attempt: Attempt = {
@@ -281,7 +366,7 @@ export function buildReport(input: BuildInput): { report: Report; files: Pending
         startTime: result.startTime.toISOString(),
         workerIndex: result.workerIndex,
         errors,
-        steps: mapSteps(result.steps, input.rootDir, 0, input.stepDetail || 'user'),
+        steps,
         attachments,
       };
       if (stdout) attempt.stdout = stdout;

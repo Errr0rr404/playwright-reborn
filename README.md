@@ -27,7 +27,7 @@ That is the whole install. Overview, Tests, and Screenshots are always in the re
 - **Tests** is the list and one test. A test has Steps, Error, Logs, Screenshots, and Files when attachments are available. **Sort** can group the list by file, or sort it slowest, fastest, or by the time it started. On small screens, selecting a test brings its details into view. A selected test outside the first 200 results is pinned above the list.
 - **Screenshots** is the gallery. Filter it to every step, the last failing step, or the last step of a passing attempt.
 - **Logs** is output from the whole run. It is on by default.
-- **Files** is traces, video, and other files that are not pictures. Videos play in the page. Failing tests come first, then flaky ones, and a test's videos come before its other files. Each row names the file type, such as Trace, Video, JSON, or Text. It is on by default. A video is the file Playwright recorded, copied as is. Playwright adds a frame only when the page draws, so a test that ends on a still page within a second can leave a blank one-second clip.
+- **Files** is traces, video, and other files that are not pictures. Videos play in the page. Failing tests come first, then flaky ones, and a test's videos come before its other files. Each row names the file type, such as Trace, Video, JSON, or Text. It is on by default. A video row is named after its test. A video is the file Playwright recorded, copied as is, or embedded in the HTML file when `inline` and `inlineVideos` are on and it is small enough. When a file is not in the report folder the row says why, for example "Video file missing from report folder". Playwright adds a frame only when the page draws, so a test that ends on a still page within a second can leave a blank one-second clip.
 
 `#overview`, `#tests`, `#screenshots`, `#logs`, and `#files` open those pages. `#tests/<id>` opens one test. Keys `1` onward switch the pages that are present. `/` jumps to the find field.
 
@@ -92,6 +92,7 @@ Pass any of these next to the reporter. Omitted settings use the default.
 | `environment` | `TEST_ENV` when set | For example `qa`. |
 | `state` | `TEST_STATE` when set | A region or tenant, when the suite has one. |
 | `defects` | empty | One defect id, or a list. Playwright `metadata.defects` and `metadata.jira` are added too. |
+| `inlineVideos` | `true` | `true` or `false`. With `inline: true`, embeds videos up to 8MB each (40MB per report) in the HTML file so they play when the file is moved on its own. Larger videos, and all videos when `false`, are copied into the report folder. |
 | `traceViewer` | `false` | `false`, `'local'`, `'hosted'`, or `{ mode, baseUrl? }`. Adds an Open trace link next to each trace download. See [Viewing traces](#viewing-traces). `false` leaves the report exactly as it was. |
 
 The overview also shows base URL, git branch, commit, projects, workers, shard, and the Playwright version when those values are present. Set them with the options above or with `metadata` in `playwright.config.ts`. `metadata.baseURL` wins over the project `baseURL`. Branch and commit are read from `GITHUB_REF_NAME`, `GIT_BRANCH`, `BRANCH_NAME`, `GITHUB_SHA`, `GIT_COMMIT`, and `COMMIT_SHA`.
@@ -142,7 +143,7 @@ test('receipt shows the order id', async ({ page }) => {
 
 The page fixture keeps each screenshot on the test that is running, including when tests run in parallel.
 
-`failure` takes a picture of failing attempts. `last` takes one picture at the end of every attempt, for tests that use `page`; failing attempts appear under Last failing step. `steps` also takes a picture after each `step()`. A plain `test.step` is not photographed. Turn Playwright's own `screenshot` option off if you do not want a second copy of the same picture.
+`failure` takes a picture of failing attempts. `last` takes one picture at the end of every attempt, for tests that use `page`; failing attempts appear under Last failing step. `steps` also takes a picture after each `step()`. A plain `test.step` is not photographed. On a test's Steps tab, each step with a picture shows a thumbnail next to its title; click it to enlarge it. Steps with the same title and nested steps each keep their own picture. The test's Screenshots tab keeps the pictures that belong to no step, such as the last and failure pictures. Turn Playwright's own `screenshot` option off if you do not want a second copy of the same picture.
 
 Files larger than 25MB are listed and not copied.
 
@@ -191,6 +192,8 @@ Jenkins serves published HTML under a strict Content Security Policy that blocks
 ## Development and verification
 
 Run `npm test` to build and run the unit tests plus real Playwright reporter/fixture integration tests. The integration tests stub browser I/O and check parallel screenshot isolation, return values, failures, and every screenshot mode.
+
+`tests/examples/step-shots` is a sample project with step screenshots, nested and repeated steps, and video. After `npm run build`, run `npx playwright test` in that folder, then `node check-report.mjs` to check the report in a headless browser at 1440 and 390 wide. Set `REBORN_INLINE_VIDEOS=0` to try linked videos.
 
 Run `npm run verify` for the full demo and browser checks. The demo deliberately includes one failed test and one flaky test. The verifier requires those exact outcomes and fails on additional failures. `REBORN_BROWSER_EXECUTABLE` selects a browser executable for both the demo and verifier; `REBORN_BROWSER_CDP_URL` can connect the verifier to an existing compatible browser.
 

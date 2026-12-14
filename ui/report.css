@@ -315,6 +315,11 @@ summary { cursor: pointer; }
 .step { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); }
 .mark { width: 6px; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--pass); }
 .step.bad .mark { background: var(--fail); }
+.step.with-shot { grid-template-columns: 8px minmax(0, 1fr) auto auto; }
+.step-shots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.step.with-shot .loc { min-width: 6ch; text-align: right; }
+.shot.step-shot { width: 112px; min-height: 44px; }
+.shot.step-shot img { aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
 .step-title { overflow-wrap: anywhere; }
 .step .sub { color: var(--subtle); }
 .step .loc { color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -419,6 +424,9 @@ dialog img { display: block; max-width: calc(94vw - 30px); max-height: 78vh; hei
   .dashboard-link, .open-test, .reset-filters, .subtab, .attempt, .ghost { min-height: 40px; }
   .run-details, .info { grid-template-columns: minmax(0, 1fr); }
   .gallery { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
+  .step.with-shot { grid-template-columns: 8px minmax(0, 1fr) auto; }
+  .step.with-shot .step-shots { grid-column: 2 / 4; grid-row: 2; justify-content: flex-start; }
+  .shot.step-shot { width: 96px; }
 }
 @media (max-width: 380px) {
   .result-body { flex-direction: column; align-items: stretch; }

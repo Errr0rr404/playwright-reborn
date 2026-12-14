@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildReport, type SourceSuite, type SourceTest } from './serialize';
+import { buildReport, type SourceStep, type SourceSuite, type SourceTest } from './serialize';
 
 function suite(type: SourceSuite['type'], title: string, parent?: SourceSuite): SourceSuite {
   return { type, title, parent };
@@ -272,5 +272,57 @@ describe('report edge cases', () => {
     assert.equal(built.report.counts.interrupted, 1);
     assert.equal(built.report.counts.skipped, 0);
     assert.equal(built.report.tests.find(test => test.id === 'one')?.attempts[0].errors[0].message, 'Expected to fail, but passed.');
+  });
+});
+
+describe('step screenshots', () => {
+  const started = new Date('2026-10-01T15:00:00.000Z');
+  const shot = (name: string, body: string) => ({ name, contentType: 'image/png', body: Buffer.from(body) });
+  const step = (title: string, steps: SourceStep[] = [], attachments?: ReturnType<typeof shot>[]): SourceStep =>
+    ({ title, category: 'test.step', duration: 1, steps, attachments });
+  const build = (steps: SourceStep[], attachments: ReturnType<typeof shot>[]) => buildReport({
+    tests: [{
+      id: 'flow', title: 'checkout flow', location: { file: '/repo/demo/flow.spec.ts', line: 1, column: 1 },
+      parent: suite('file', 'demo/flow.spec.ts'), annotations: [], tags: [], outcome: () => 'expected',
+      results: [{ retry: 0, status: 'passed', duration: 10, startTime: started, workerIndex: 0, stdout: [], stderr: [], steps, attachments }],
+    }],
+    rootDir: '/repo', playwrightVersion: '1.63.0', projectName: 'Example', projects: [], workers: 1,
+    shard: null, status: 'passed', startTime: started, duration: 10, generatedAt: started.toISOString(), errors: [],
+  }).report.tests[0].attempts[0];
+
+  it('binds repeated titles by the step that took them, nested steps included', () => {
+    const first = shot('reborn:step#1:open the cart', 'a');
+    const inner = shot('reborn:step#2:add an item', 'b');
+    const again = shot('reborn:step#3:open the cart', 'c');
+    const last = shot('reborn:last', 'd');
+    const attempt = build([
+      step('open the cart', [], [first]),
+      step('fill the form', [step('add an item', [{ title: 'Attach', category: 'test.attach', duration: 0, steps: [], attachments: [inner] }])]),
+      step('open the cart', [], [again]),
+    ], [first, inner, again, last]);
+    const [open1, form, open2] = attempt.steps;
+    const byId = (id?: string) => attempt.attachments.filter((item) => id && item.stepId === id).map((item) => item.path);
+    assert.ok(open1.id && open2.id && form.steps[0].id);
+    assert.notEqual(open1.id, open2.id);
+    assert.equal(form.id, undefined, 'a step without a screenshot gets no id');
+    assert.deepEqual(byId(open1.id), [attempt.attachments[0].path]);
+    assert.deepEqual(byId(form.steps[0].id), [attempt.attachments[1].path]);
+    assert.deepEqual(byId(open2.id), [attempt.attachments[2].path]);
+    assert.equal(attempt.attachments[3].role, 'last');
+    assert.equal(attempt.attachments[3].stepId, undefined, 'last and failure images stay unbound');
+  });
+
+  it('falls back to the title and the fixture order when steps carry no attachments', () => {
+    const attempt = build([step('open the cart'), step('pay'), step('open the cart')], [
+      shot('reborn:step#3:open the cart', 'second'),
+      shot('reborn:step#1:open the cart', 'first'),
+      shot('reborn:step:pay', 'legacy'),
+      shot('reborn:failure', 'fail'),
+    ]);
+    const [open1, pay, open2] = attempt.steps;
+    assert.equal(attempt.attachments[1].stepId, open1.id);
+    assert.equal(attempt.attachments[0].stepId, open2.id);
+    assert.equal(attempt.attachments[2].stepId, pay.id);
+    assert.equal(attempt.attachments[3].stepId, undefined);
   });
 });

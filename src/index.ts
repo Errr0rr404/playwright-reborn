@@ -126,6 +126,7 @@ class RebornReporter implements Reporter {
     });
     const indexPath = await writeReport(outputDir, report, files, path.join(__dirname, 'ui'), {
       inline: this.parsed.inline,
+      inlineVideos: this.parsed.inlineVideos,
       reportFileName: this.parsed.reportFileName,
       history: this.parsed.history,
       ...(this.parsed.traceViewer ? {
