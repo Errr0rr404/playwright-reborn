@@ -212,3 +212,5 @@ Open source by World of Z. The code is MIT.
 Geist and JetBrains Mono are included under the SIL Open Font License. With `inline: true`, the fonts are embedded in the HTML file. The license files are still written to `assets/fonts/` in the report folder.
 
 Release notes are in `CHANGELOG.md`.
+
+Releases publish from GitHub Actions with npm trusted publishing: bump the version in `package.json`, add a `CHANGELOG.md` entry, merge, then push a matching tag (`git tag v1.2.3 && git push origin v1.2.3`). The workflow runs the tests and publishes with provenance. No npm token is stored.
