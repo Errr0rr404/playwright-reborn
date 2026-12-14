@@ -36,7 +36,7 @@
 
 ## 0.3.2
 
-- The sidebar brand stays on one line. A name such as `Monarch EVV` used to wrap at 1440px. A long name now gets a smaller font, then an ellipsis, and hovering shows the full name and caption.
+- The sidebar brand stays on one line. A name such as `Acme QA Suite` used to wrap at 1440px. A long name now gets a smaller font, then an ellipsis, and hovering shows the full name and caption.
 - The README shows a fixed `outputFolder` with `history`, says why a run id in the folder name leaves no history, and explains blank one-second videos.
 
 ## 0.3.1

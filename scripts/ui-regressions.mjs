@@ -397,15 +397,15 @@ export async function runUiChecks(reportHtml) {
     assert([...doc.querySelectorAll('#panel-files .file-kind')].some(node => node.textContent === 'Markdown'), 'Files page did not label the Markdown attachment');
   });
   await check('Brand name and caption stay on one line in the sidebar', async () => {
-    for (const [name, caption] of [['Monarch EVV', 'Test reports'], ['Monarch Electronic Visit Verification', 'Nightly regression for every state']]) {
-      const data = clone(); data.brandName = name; data.brandCaption = caption; data.dashboardTitle = 'EVV regression';
+    for (const [name, caption] of [['Acme QA Suite', 'Test reports'], ['Acme Nightly Regressions Dashboard', 'Nightly regression for every platform']]) {
+      const data = clone(); data.brandName = name; data.brandCaption = caption; data.dashboardTitle = 'Nightly regression';
       for (const width of [1440, 390]) {
         await load(data, width);
         await new Promise(resolve => win.requestAnimationFrame(resolve));
         const brand = query('#brand-name');
         assert(brand.textContent === name, 'Sidebar brand name is missing');
         assert(query('#brand-caption').textContent === caption, 'Sidebar brand caption is missing');
-        assert(query('.word').textContent === 'EVV regression', 'Dashboard title is missing');
+        assert(query('.word').textContent === 'Nightly regression', 'Dashboard title is missing');
         assert(query('.sidebar-brand').title.startsWith(name), 'Sidebar brand has no full-text title');
         const lineHeight = parseFloat(win.getComputedStyle(brand).lineHeight);
         assert(brand.getBoundingClientRect().height < lineHeight * 1.5, `${name} wraps at ${width}px`);
