@@ -32,6 +32,7 @@ describe('parseOptions', () => {
       showFiles: true,
       overview: 'chart',
       inline: true,
+      inlineVideos: true,
       reportFileName: 'index.html',
       suite: '',
       user: '',
@@ -61,6 +62,12 @@ describe('parseOptions', () => {
   it('rejects a path in the report file name', () => {
     assert.throws(() => parseOptions({ reportFileName: '../index.html' }), /reportFileName must be/);
     assert.equal(parseOptions({ inline: false, defects: 'PAY-1' }).defects[0], 'PAY-1');
+  });
+
+  it('embeds videos in inline reports unless inlineVideos is false', () => {
+    assert.equal(parseOptions({}).inlineVideos, true);
+    assert.equal(parseOptions({ inlineVideos: false }).inlineVideos, false);
+    assert.throws(() => parseOptions({ inlineVideos: 'no' as unknown as boolean }), /inlineVideos/);
   });
 
   it('rejects an unknown overview', () => {

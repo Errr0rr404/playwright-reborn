@@ -82,6 +82,13 @@ describe('parseShotName', () => {
       role: 'step',
       stepTitle: 'read the receipt',
     });
+    assert.deepEqual(parseShotName('reborn:step#12:read the receipt'), {
+      name: 'read the receipt',
+      role: 'step',
+      stepTitle: 'read the receipt',
+      stepIndex: 12,
+    });
+    assert.equal(parseShotName('reborn:step#x:read').role, undefined);
     assert.deepEqual(parseShotName('reborn:failure'), { name: 'Failure', role: 'failure' });
     assert.deepEqual(parseShotName('reborn:last'), { name: 'Last step', role: 'last' });
     assert.equal(parseShotName('cart').name, 'cart');

@@ -21,6 +21,7 @@ export type RebornOptions = {
   showFiles?: boolean;
   overview?: OverviewMode;
   inline?: boolean;
+  inlineVideos?: boolean;
   suite?: string;
   user?: string;
   environment?: string;
@@ -54,6 +55,7 @@ export type ParsedOptions = {
   showFiles: boolean;
   overview: OverviewMode;
   inline: boolean;
+  inlineVideos: boolean;
   suite: string;
   user: string;
   environment: string;
@@ -106,6 +108,7 @@ export function parseOptions(options: RebornOptions = {}): ParsedOptions {
   const showLogs = flag(options.showLogs, 'showLogs');
   const showFiles = flag(options.showFiles, 'showFiles');
   const inline = flag(options.inline, 'inline');
+  const inlineVideos = flag(options.inlineVideos, 'inlineVideos');
   const showCredit = flag(options.showCredit, 'showCredit', false);
   const showPlaywrightVersion = flag(options.showPlaywrightVersion, 'showPlaywrightVersion', false);
   const showProjects = flag(options.showProjects, 'showProjects', false);
@@ -143,6 +146,7 @@ export function parseOptions(options: RebornOptions = {}): ParsedOptions {
     showFiles,
     overview,
     inline,
+    inlineVideos,
     suite: optionalText(options.suite, 'suite'),
     user: optionalText(options.user, 'user'),
     environment: optionalText(options.environment, 'environment'),

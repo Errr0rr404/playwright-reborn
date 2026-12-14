@@ -51,6 +51,11 @@ it('runs the reporter and screenshot fixture through Playwright in parallel for 
         for (const attachment of attachments) {
           assert.equal(Buffer.from(attachment.path.split(',')[1], 'base64').toString(), entry.title);
         }
+        const ids = new Set(entry.attempts[0].steps.map(item => item.id).filter(Boolean));
+        for (const attachment of attachments.filter(item => item.role === 'step')) {
+          assert.ok(attachment.stepId && ids.has(attachment.stepId), `${mode}: ${entry.title} step shot is tied to its step`);
+        }
+        for (const attachment of attachments.filter(item => item.role !== 'step')) assert.equal(attachment.stepId, undefined);
         if (failed) assert.equal(attachments.at(-1)?.role, 'failure');
         else if (mode === 'steps' || mode === 'last') assert.equal(attachments.at(-1)?.role, 'last');
       }

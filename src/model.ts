@@ -27,6 +27,8 @@ export type Counts = {
 };
 
 export type Step = {
+  // Set only on a step that owns a screenshot; matches ReportAttachment.stepId.
+  id?: string;
   title: string;
   subtitle?: string;
   category: string;
@@ -50,7 +52,11 @@ export type ReportAttachment = {
   kind: AttachmentKind;
   role?: ShotRole;
   stepTitle?: string;
+  // The Step.id of the step this screenshot belongs to, in the same attempt.
+  stepId?: string;
   omitted?: boolean;
+  // The source file was gone when the report was written.
+  missing?: boolean;
 };
 
 export type Attempt = {

@@ -962,7 +962,7 @@
 
   function errorBlock(attempt) {
     if (!attempt.errors || !attempt.errors.length) return null;
-    var images = (attempt.attachments || []).filter(function (item) { return item.kind === 'image' && safeSrc(item.path); });
+    var images = (attempt.attachments || []).filter(function (item) { return item.kind === 'image' && safeImage(item.path); });
     var image = images.find(function (item) { return item.role === 'failure'; }) || images[images.length - 1];
     var messages = attempt.errors.map(function (error) {
       var nodes = [el('pre', null, [error.message || 'The test failed.'])];
@@ -994,21 +994,41 @@
     }
     var nodes = [el('div', { class: 'block-head' }, head)];
     if (!visible.length) nodes.push(el('p', { class: 'empty' }, ['No steps recorded.']));
-    else nodes.push(renderSteps(visible, 0, Boolean(attempt.errors && attempt.errors.length)));
+    else nodes.push(renderSteps(visible, 0, Boolean(attempt.errors && attempt.errors.length), stepShots(attempt)));
     return el('div', { class: 'block' }, nodes);
   }
 
-  function renderSteps(steps, depth, suppressError) {
+  // Step screenshots by the id of the step they were taken in.
+  function stepShots(attempt) {
+    var byStep = {};
+    (attempt.attachments || []).forEach(function (item) {
+      if (item.kind !== 'image' || !item.stepId || !safeImage(item.path)) return;
+      (byStep[item.stepId] = byStep[item.stepId] || []).push(item);
+    });
+    return byStep;
+  }
+
+  function stepIds(steps, ids) {
+    steps.forEach(function (step) {
+      if (step.id) ids[step.id] = true;
+      stepIds(step.steps || [], ids);
+    });
+    return ids;
+  }
+
+  function renderSteps(steps, depth, suppressError, shots) {
     return el('div', { class: depth ? 'children' : '' }, steps.map(function (step) {
       var bad = Boolean(step.error) || hasBad(step.steps || []);
       var title = [step.title || 'Step'];
       if (step.subtitle) title.push(el('span', { class: 'sub' }, [' ' + step.subtitle]));
-      var row = el('div', { class: bad ? 'step bad' : 'step' }, [
+      var images = (step.id && shots && Object.prototype.hasOwnProperty.call(shots, step.id)) ? shots[step.id] : [];
+      var row = el('div', { class: (bad ? 'step bad' : 'step') + (images.length ? ' with-shot' : '') }, [
         el('span', { class: 'mark', 'aria-hidden': 'true' }),
         el('span', { class: 'step-title' }, (bad ? [el('span', { class: 'visually-hidden' }, ['Failed step: '])] : []).concat(title)),
+        images.length ? el('span', { class: 'step-shots' }, images.map(function (image) { return shotButton(image, 'step-shot'); })) : null,
         el('span', { class: 'loc' }, [formatDuration(step.duration || 0)]),
       ]);
-      var kids = (step.steps && step.steps.length) ? [row, renderSteps(step.steps, depth + 1, suppressError)] : [row];
+      var kids = (step.steps && step.steps.length) ? [row, renderSteps(step.steps, depth + 1, suppressError, shots)] : [row];
       if (step.error && !suppressError) kids.push(el('p', { class: 'where-error' }, [step.error]));
       return el('div', null, kids);
     }));
@@ -1022,17 +1042,21 @@
     return el('div', { class: 'block' }, nodes);
   }
 
+  // Screenshots that belong to a step are on its row in Steps; this block keeps
+  // the rest (the last step, failures, and steps it could not place).
   function shotBlock(attempt) {
-    var images = (attempt.attachments || []).filter(function (item) { return item.kind === 'image' && safeSrc(item.path); });
-    if (!images.length) return null;
+    var placed = stepIds(attempt.steps || [], {});
+    var all = (attempt.attachments || []).filter(function (item) { return item.kind === 'image' && safeImage(item.path); });
+    var images = all.filter(function (item) { return !(item.stepId && placed[item.stepId]); });
+    if (!images.length) return all.length ? el('p', { class: 'empty' }, ['Step screenshots are next to their steps on the Steps tab.']) : null;
     return el('div', { class: 'block' }, [el('h3', null, ['Screenshots'])].concat(images.map(function (image) {
       return el('figure', { class: 'test-shot' }, [shotButton(image), el('figcaption', null, [image.stepTitle || image.name || 'Screenshot'])]);
     })));
   }
 
-  function shotButton(item) {
-    var src = safeSrc(item.path);
-    return el('button', { class: 'shot', type: 'button', 'data-src': src, 'data-alt': item.stepTitle || item.name || 'Screenshot', 'aria-label': 'Enlarge screenshot: ' + (item.stepTitle || item.name || 'Screenshot') }, [
+  function shotButton(item, extra) {
+    var src = safeImage(item.path);
+    return el('button', { class: extra ? 'shot ' + extra : 'shot', type: 'button', 'data-src': src, 'data-alt': item.stepTitle || item.name || 'Screenshot', 'aria-label': 'Enlarge screenshot: ' + (item.stepTitle || item.name || 'Screenshot') }, [
       el('img', { src: src, alt: item.name || 'Screenshot', loading: 'lazy', decoding: 'async' }),
     ]);
   }
@@ -1051,8 +1075,8 @@
     data.tests.forEach(function (test) {
       (test.attempts || []).forEach(function (attempt, index) {
         (attempt.attachments || []).forEach(function (file) {
-          if (file.kind !== 'image' || !safeSrc(file.path)) return;
-          var src = safeSrc(file.path);
+          if (file.kind !== 'image' || !safeImage(file.path)) return;
+          var src = safeImage(file.path);
           var copy = el('div', { class: 'tile-copy' }, [
             el('p', { class: 'tile-title' }, [test.title]),
             attemptMeta(index, attempt.status),
@@ -1192,8 +1216,37 @@
     return ext ? ext.toUpperCase() : 'File';
   }
 
+  function unavailableText(file) {
+    if (file.omitted) return 'Not copied: larger than 25MB';
+    if (file.missing) return file.kind === 'video' ? 'Video file missing from report folder' : 'File missing from report folder';
+    return 'Not linked: the file path is not inside the report folder';
+  }
+
+  // A video that was written beside the report but is gone now (the HTML was
+  // moved without its folder, or the file was deleted).
+  function videoFailed(event) {
+    var video = event.currentTarget;
+    var row = video.closest('.file-row');
+    if (!row || row.querySelector('.video-missing')) return;
+    var inline = String(video.getAttribute('src') || '').indexOf('data:') === 0;
+    var link = row.querySelector('.file-link');
+    if (link && !inline) link.remove();
+    video.replaceWith(el('span', { class: 'now-file video-missing' }, [inline ? 'This browser cannot play this video' : 'Video file missing from report folder']));
+  }
+
+  function downloadName(title, file, href) {
+    var ext = (String(href).match(/^data:video\/(webm|mp4|ogg)/) || [])[1] || (String(file.path || '').match(/\.([a-z0-9]{1,8})$/i) || [])[1] || 'webm';
+    var base = String(title || 'video').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'video';
+    return base + '.' + ext.toLowerCase();
+  }
+
   function fileRows(test, attempts, offset) {
     var rows = [];
+    var videoTotal = 0;
+    var videoCount = 0;
+    attempts.forEach(function (attempt) {
+      (attempt.attachments || []).forEach(function (file) { if (file.kind === 'video') videoTotal += 1; });
+    });
     attempts.forEach(function (attempt, index) {
         var order = { video: 0, trace: 1 };
         (attempt.attachments || []).filter(function (file) { return file.kind !== 'image'; }).map(function (file, at) {
@@ -1204,14 +1257,23 @@
           var file = item.file;
           var label = fileLabel(file);
           var line = [el('span', { class: 'file-kind' }, [label])];
+          var videoName = '';
+          if (file.kind === 'video') {
+            // Name the video after its test; the stored file name is only a counter.
+            videoCount += 1;
+            videoName = test.title + (videoTotal > 1 ? ' (' + videoCount + ')' : '');
+            line.push(el('span', { class: 'file-name-text' }, [videoName]));
+          }
           if (file.kind === 'file' && file.name) line.push(el('span', { class: 'file-name-text' }, [file.name]));
           if ((test.attempts || []).length > 1) line.push(el('span', { class: 'now-file' }, ['Attempt ' + (offset + index + 1) + ' · ' + attemptLabel(attempt.status)]));
-          var href = safeSrc(file.path);
-          if (file.omitted || !href) {
-            line.push(el('span', { class: 'now-file' }, [file.omitted ? 'Not copied: larger than 25MB' : 'Not available']));
+          var href = file.kind === 'video' ? safeVideo(file.path) : safeSrc(file.path);
+          if (file.omitted || file.missing || !href) {
+            line.push(el('span', { class: 'now-file' }, [unavailableText(file)]));
           } else if (file.kind === 'video') {
-            line.push(el('a', { class: 'file-link', href: href, download: '' }, ['Download video']));
-            line.push(el('video', { class: 'video', controls: 'true', preload: 'metadata', playsinline: 'true', src: href, 'aria-label': 'Video: ' + test.title }));
+            line.push(el('a', { class: 'file-link', href: href, download: downloadName(videoName, file, href), 'aria-label': 'Download video: ' + videoName }, ['Download video']));
+            var video = el('video', { class: 'video', controls: 'true', preload: 'metadata', playsinline: 'true', src: href, 'aria-label': 'Video: ' + videoName });
+            video.addEventListener('error', videoFailed);
+            line.push(video);
           } else {
             var linkText = file.kind === 'trace' ? 'Download trace' : 'Download';
             line.push(el('a', { class: 'file-link', href: href, download: '', 'aria-label': file.kind === 'file' ? 'Download ' + (file.name || label) : null }, [linkText]));
@@ -1567,7 +1629,7 @@
   }
 
   function openShot(src, alt) {
-    var safe = safeSrc(src);
+    var safe = safeImage(src);
     if (!safe) return;
     var close = el('button', { class: 'close-shot', type: 'button' }, ['Close']);
     var returnFocus = document.activeElement;
@@ -1667,12 +1729,25 @@
     return steps.some(function (step) { return step.error || hasBad(step.steps || []); });
   }
 
+  // A relative path inside the report folder: plain segments only, so no
+  // scheme, no leading slash, no "." or ".." and no backslash.
   function safeSrc(value) {
     if (typeof value !== 'string' || !value) return '';
-    if (value.indexOf('data:image/') === 0 && value.indexOf(' ') === -1) return value;
-    if (!value.startsWith('assets/attachments/')) return '';
-    if (value.indexOf('..') !== -1 || value.indexOf('\\') !== -1 || value.indexOf('://') !== -1) return '';
+    if (/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+\/=]*$/i.test(value)) return value;
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9._-]+)*$/.test(value)) return '';
+    if (value.split('/').some(function (part) { return part === '.' || part === '..'; })) return '';
     return value;
+  }
+
+  function safeImage(value) {
+    var src = safeSrc(value);
+    return src.indexOf('data:') === 0 || /\.(png|jpe?g|webp|gif|svg)$/i.test(src) ? src : '';
+  }
+
+  function safeVideo(value) {
+    if (typeof value === 'string' && /^data:video\/(webm|mp4|ogg);base64,[A-Za-z0-9+\/=]*$/.test(value)) return value;
+    var src = safeSrc(value);
+    return src.indexOf('data:') === 0 ? '' : src;
   }
 
   function commitText() {

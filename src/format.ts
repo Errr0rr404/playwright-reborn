@@ -88,7 +88,17 @@ export function attachmentKind(name: string, contentType: string, sourcePath?: s
   return 'file';
 }
 
-export function parseShotName(name: string): { name: string; role?: 'step' | 'last' | 'failure'; stepTitle?: string } {
+export type ParsedShotName = { name: string; role?: 'step' | 'last' | 'failure'; stepTitle?: string; stepIndex?: number };
+
+// Step shots are named "reborn:step#<n>:<title>", where <n> counts the steps
+// the fixture started in the attempt, so repeated titles stay apart. Reports
+// from fixtures older than 0.5.2 use "reborn:step:<title>".
+export function parseShotName(name: string): ParsedShotName {
+  const indexed = /^reborn:step#(\d{1,6}):/.exec(name);
+  if (indexed) {
+    const stepTitle = name.slice(indexed[0].length).trim() || 'Step';
+    return { name: stepTitle, role: 'step', stepTitle, stepIndex: Number(indexed[1]) };
+  }
   if (name.startsWith('reborn:step:')) {
     const stepTitle = name.slice('reborn:step:'.length).trim() || 'Step';
     return { name: stepTitle, role: 'step', stepTitle };

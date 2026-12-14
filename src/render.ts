@@ -9,6 +9,8 @@ import { copyTraceViewer, warnTraceViewerOnce } from './trace';
 
 export type WriteOutput = {
   inline: boolean;
+  // With inline, also embed videos up to the caps below. Defaults to true.
+  inlineVideos?: boolean;
   reportFileName: string;
   history?: number;
   traceViewer?: TraceViewerConfig;
@@ -82,6 +84,36 @@ function removeAttachment(report: Report, target: string): void {
 }
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+// Embedded videos make the HTML file bigger by a third more than the video, so
+// only short clips go inside it. Larger ones stay as files beside the report.
+export const MAX_INLINE_VIDEO_BYTES = 8 * 1024 * 1024;
+export const MAX_INLINE_VIDEO_TOTAL = 40 * 1024 * 1024;
+const VIDEO_TYPES = new Set(['video/webm', 'video/mp4', 'video/ogg']);
+
+async function sourceSize(file: PendingFile): Promise<number | null> {
+  if (file.body) return file.body.length;
+  if (!file.sourcePath) return null;
+  try {
+    return (await fs.stat(file.sourcePath)).size;
+  } catch {
+    return null;
+  }
+}
+
+function videoTypeOf(file: PendingFile): string {
+  const type = baseType(file.contentType || '');
+  if (VIDEO_TYPES.has(type)) return type;
+  if (/\.webm$/i.test(file.target)) return 'video/webm';
+  if (/\.(mp4|m4v)$/i.test(file.target)) return 'video/mp4';
+  return type;
+}
+
+function markMissing(attachments: ReportAttachment[]): void {
+  for (const attachment of attachments) {
+    attachment.missing = true;
+    attachment.path = '';
+  }
+}
 
 async function tooLarge(file: PendingFile): Promise<boolean> {
   if (file.body && file.body.length > MAX_ATTACHMENT_BYTES) return true;
@@ -212,14 +244,32 @@ async function writeReportContents(
       }
     }
   }
+  let inlinedVideoBytes = 0;
   for (const file of files) {
     const attachments = attachmentIndex.get(file.target) || [];
+    const isVideo = attachments.some((attachment) => attachment.kind === 'video');
+    const size = await sourceSize(file);
+    if (isVideo && size === null) {
+      // Keep the row so the page can say the video is gone, rather than
+      // dropping it without a trace.
+      markMissing(attachments);
+      report.warnings.push(`Could not find the video for ${file.name}; it was missing when the report was written.`);
+      continue;
+    }
     if (await tooLarge(file)) {
       markOmitted(attachments);
       report.warnings.push(`Did not copy ${file.name} because it is larger than 25MB.`);
       continue;
     }
     try {
+      const videoType = videoTypeOf(file);
+      if (output.inline && output.inlineVideos !== false && isVideo && VIDEO_TYPES.has(videoType) && size !== null
+        && size <= MAX_INLINE_VIDEO_BYTES && inlinedVideoBytes + size <= MAX_INLINE_VIDEO_TOTAL) {
+        const body = await fileBody(file);
+        inlinedVideoBytes += body.length;
+        replacePath(attachments, `data:${videoType};base64,${body.toString('base64')}`);
+        continue;
+      }
       if (output.inline && isImage(file)) {
         const body = await fileBody(file);
         const type = baseType(file.contentType || 'image/png');

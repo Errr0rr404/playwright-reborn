@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- Step screenshots sit on their step. With `screenshots: 'steps'`, each row on a test's Steps tab shows a thumbnail of the picture taken after that step, and clicking it enlarges it in the same dialog as the Screenshots tab. Pictures are matched by the step they were taken in (the fixture now records a step number in each name), so steps with the same title, nested steps and steps without a picture each get the right one. Older reports and pictures named only by title fall back to the title, in order. The Screenshots tab keeps the pictures that belong to no step, such as the last and failure pictures.
+- Videos on the Files page are labelled with the test name (numbered when a test has more than one) instead of the file name, and download under that name.
+- A video or file that is not in the report folder now says why: "Video file missing from report folder", "File missing from report folder", "Not copied: larger than 25MB", or "Not linked: the file path is not inside the report folder". A video that is deleted after the report was written shows the same missing message instead of a blank player.
+- Relative attachment paths inside the report folder are accepted by the page, so a video next to the report plays when the report is opened from disk. Paths with `..`, absolute paths and other schemes are still refused.
+- New `inlineVideos` option, `true` by default. With `inline: true`, videos up to 8MB each (40MB per report) are embedded in the HTML file, so the report plays them even when it is moved on its own. Larger videos, and every video with `inlineVideos: false`, are copied into the report folder as before.
+- A sample project in `tests/examples/step-shots` runs the reporter with step screenshots and video, and its `check-report.mjs` checks the result in a headless browser at 1440 and 390 wide.
+
 ## 0.5.1
 
 - Fixed: the `playwright-reborn` command was missing from the 0.5.0 package, so `npx playwright-reborn serve` could not start. npm 11 drops a `bin` path written as `./dist/cli.js` when it publishes; the path is now `dist/cli.js`.
