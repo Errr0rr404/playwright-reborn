@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- Releases now publish from GitHub Actions through npm trusted publishing, with provenance. No code changes.
+
 ## 0.5.2
 
 - Step screenshots sit on their step. With `screenshots: 'steps'`, each row on a test's Steps tab shows a thumbnail of the picture taken after that step, and clicking it enlarges it in the same dialog as the Screenshots tab. Pictures are matched by the step they were taken in (the fixture now records a step number in each name), so steps with the same title, nested steps and steps without a picture each get the right one. Older reports and pictures named only by title fall back to the title, in order. The Screenshots tab keeps the pictures that belong to no step, such as the last and failure pictures.
